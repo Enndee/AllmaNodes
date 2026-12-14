@@ -24,8 +24,21 @@ _MODELS_CACHE_HOST = ""
 _MODELS_CACHE_PORT = 0
 
 
-def _fetch_models(host: str = "127.0.0.1", port: int = 9000) -> list[str]:
+def _configured_endpoint() -> tuple[str, int]:
+    state = get_state()
+    host = state.get("host") or "127.0.0.1"
+    try:
+        port = int(state.get("port") or 9000)
+    except (TypeError, ValueError):
+        port = 9000
+    return host, port
+
+
+def _fetch_models(host: str | None = None, port: int | None = None) -> list[str]:
     global _MODELS_CACHE, _MODELS_CACHE_HOST, _MODELS_CACHE_PORT
+    configured_host, configured_port = _configured_endpoint()
+    host = host or configured_host
+    port = int(port if port is not None else configured_port)
     if _MODELS_CACHE and _MODELS_CACHE_HOST == host and _MODELS_CACHE_PORT == port:
         return _MODELS_CACHE
     models = list_models(host, port, timeout=3.0)
@@ -33,8 +46,8 @@ def _fetch_models(host: str = "127.0.0.1", port: int = 9000) -> list[str]:
         _MODELS_CACHE = models
         _MODELS_CACHE_HOST = host
         _MODELS_CACHE_PORT = port
-    return models or _MODELS_CACHE
-
+        return models
+    return _MODELS_CACHE if (_MODELS_CACHE_HOST == host and _MODELS_CACHE_PORT == port) else []
 
 class AllmaConnectivity(io.ComfyNode):
     """Where to reach the Allma backend and how to sample from it.
@@ -43,7 +56,8 @@ class AllmaConnectivity(io.ComfyNode):
 
     @classmethod
     def define_schema(cls):
-        models = _fetch_models() or ["(allma offline — check host/port)"]
+        host, port = _configured_endpoint()
+        models = _fetch_models(host, port) or ["(allma offline — check host/port)"]
         # New nodes default to whatever model was last actually used, so you
         # don't have to re-pick it every time you drop the node into a new
         # workflow. The JS extension covers the same-session case via
@@ -55,8 +69,8 @@ class AllmaConnectivity(io.ComfyNode):
             display_name="Allma Connectivity",
             category="Allma/llm",
             inputs=[
-                io.String.Input("host", default="127.0.0.1"),
-                io.Int.Input("port", default=9000, min=1, max=65535),
+                io.String.Input("host", default=host),
+                io.Int.Input("port", default=port, min=1, max=65535),
                 io.Int.Input(
                     "timeout", default=120, min=5, max=3600,
                     tooltip="Max seconds per request. Bump for slow first-time loads.",

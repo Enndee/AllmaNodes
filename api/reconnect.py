@@ -16,6 +16,7 @@ import json
 import urllib.request
 
 from .allma_client import list_models
+from .state import set_state
 
 LOG = "[AllmaNodes/reconnect]"
 _REGISTERED = False
@@ -69,6 +70,9 @@ def register_reconnect_endpoint() -> None:
             port = int(request.query.get("port") or 9000)
         except ValueError:
             port = 9000
+        # Remember the endpoint the node just confirmed. define_schema uses this
+        # on the next ComfyUI schema load to populate models from the same server.
+        set_state(host=host, port=port)
         models = list_models(host, port, timeout=6.0)
         body = {"models": models, "host": host, "port": port}
         body.update(_health(host, port))
